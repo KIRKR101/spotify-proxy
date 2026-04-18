@@ -68,20 +68,30 @@ interface Track {
     playedAt?: string;
 }
 
-const CORS_ORIGIN = "https://kirkr.xyz";
+const ALLOWED_ORIGINS = [
+    "https://kirkr.xyz",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://localhost:3000"
+];
 
-function corsHeaders() {
+function corsHeaders(requestOrigin: string | null) {
+    const origin = ALLOWED_ORIGINS.includes(requestOrigin || "") 
+        ? requestOrigin 
+        : "https://kirkr.xyz";
+
     return {
-        "Access-Control-Allow-Origin": CORS_ORIGIN,
+        "Access-Control-Allow-Origin": origin as string,
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type",
     };
 }
 
-function corsResponse(body: unknown, status = 200): Response {
+function corsResponse(body: unknown, requestOrigin: string | null, status = 200): Response {
     return new Response(JSON.stringify(body), {
         status,
-        headers: { "Content-Type": "application/json", ...corsHeaders() },
+        headers: { "Content-Type": "application/json", ...corsHeaders(requestOrigin) },
     });
 }
 
@@ -123,13 +133,16 @@ async function getAccessToken(env: Env): Promise<string> {
 
 export default {
     async fetch(request: Request, env: Env): Promise<Response> {
+        const origin = request.headers.get("Origin");
+
         if (request.method === "OPTIONS") {
-            return new Response(null, { status: 204, headers: corsHeaders() });
+            return new Response(null, { status: 204, headers: corsHeaders(origin) });
         }
 
         if (!env.CLIENT_ID || !env.CLIENT_SECRET || !env.REFRESH_TOKEN) {
             return corsResponse(
                 { error: "Missing environment variables!" },
+                origin,
                 500,
             );
         }
@@ -141,7 +154,7 @@ export default {
             return corsResponse({
                 status: "ok",
                 timestamp: new Date().toISOString(),
-            });
+            }, origin);
         }
 
         if (path === "/api/now-playing") {
@@ -170,14 +183,14 @@ export default {
                     );
 
                     if (!recentlyPlayedResponse.ok) {
-                        return corsResponse({ isPlaying: false });
+                        return corsResponse({ isPlaying: false }, origin);
                     }
 
                     const recentlyPlayedData =
                         (await recentlyPlayedResponse.json()) as RecentlyPlayedResponse;
 
                     if (!recentlyPlayedData?.items?.length) {
-                        return corsResponse({ isPlaying: false });
+                        return corsResponse({ isPlaying: false }, origin);
                     }
 
                     const lastPlayedItem = recentlyPlayedData.items[0];
@@ -205,7 +218,7 @@ export default {
                         "by",
                         track.artist,
                     );
-                    return corsResponse(track);
+                    return corsResponse(track, origin);
                 }
 
                 if (!response.ok) {
@@ -217,6 +230,7 @@ export default {
                     );
                     return corsResponse(
                         { error: "Spotify API error", details: errorText },
+                        origin,
                         response.status,
                     );
                 }
@@ -225,7 +239,7 @@ export default {
                     (await response.json()) as CurrentlyPlayingResponse;
 
                 if (!data || !data.item) {
-                    return corsResponse({ isPlaying: false });
+                    return corsResponse({ isPlaying: false }, origin);
                 }
 
                 const track: Track = {
@@ -242,18 +256,19 @@ export default {
                 };
 
                 console.log("Track:", track.title, "by", track.artist);
-                return corsResponse(track);
+                return corsResponse(track, origin);
             } catch (error) {
                 const message =
                     error instanceof Error ? error.message : "Unknown error";
                 console.error("Error in /api/now-playing:", message);
                 return corsResponse(
                     { error: "Internal server error", message },
+                    origin,
                     500,
                 );
             }
         }
 
-        return corsResponse({ error: "Not Found" }, 404);
+        return corsResponse({ error: "Not Found" }, origin, 404);
     },
 };
