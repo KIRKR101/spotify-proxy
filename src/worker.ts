@@ -9,8 +9,13 @@ interface TokenResponse {
     expires_in: number;
 }
 
+interface SpotifyExternalUrls {
+    spotify: string;
+}
+
 interface SpotifyArtist {
     name: string;
+    external_urls: SpotifyExternalUrls;
 }
 
 interface SpotifyImage {
@@ -22,6 +27,7 @@ interface SpotifyImage {
 interface SpotifyAlbum {
     name: string;
     images: SpotifyImage[];
+    external_urls: SpotifyExternalUrls;
 }
 
 interface SpotifyTrack {
@@ -30,10 +36,12 @@ interface SpotifyTrack {
     album: SpotifyAlbum;
     duration_ms: number;
     uri: string;
+    external_urls: SpotifyExternalUrls;
 }
 
 interface RecentlyPlayedItem {
     track: SpotifyTrack;
+    played_at: string;
 }
 
 interface RecentlyPlayedResponse {
@@ -50,11 +58,14 @@ interface Track {
     isPlaying: boolean;
     title: string;
     artist: string;
+    artistUrl: string;
     album: string;
     images: SpotifyImage[];
     progress: number;
     duration: number;
     uri: string;
+    songUrl: string;
+    playedAt?: string;
 }
 
 const CORS_ORIGIN = "https://kirkr.xyz";
@@ -152,7 +163,7 @@ export default {
                     );
 
                     const recentlyPlayedResponse = await fetch(
-                        `https://api.spotify.com/v1/me/player/recently-played?limit=1&before=${Date.now()}`,
+                        `https://api.spotify.com/v1/me/player/recently-played?limit=1`,
                         {
                             headers: { Authorization: `Bearer ${token}` },
                         },
@@ -169,7 +180,8 @@ export default {
                         return corsResponse({ isPlaying: false });
                     }
 
-                    const lastPlayedTrack = recentlyPlayedData.items[0].track;
+                    const lastPlayedItem = recentlyPlayedData.items[0];
+                    const lastPlayedTrack = lastPlayedItem.track;
 
                     const track: Track = {
                         isPlaying: false,
@@ -177,11 +189,14 @@ export default {
                         artist: lastPlayedTrack.artists
                             .map((a) => a.name)
                             .join(", "),
+                        artistUrl: lastPlayedTrack.artists[0]?.external_urls?.spotify || "",
                         album: lastPlayedTrack.album.name,
                         images: lastPlayedTrack.album.images || [],
                         progress: 0,
                         duration: lastPlayedTrack.duration_ms,
                         uri: lastPlayedTrack.uri,
+                        songUrl: lastPlayedTrack.external_urls?.spotify || "",
+                        playedAt: lastPlayedItem.played_at,
                     };
 
                     console.log(
@@ -217,11 +232,13 @@ export default {
                     isPlaying: data.is_playing,
                     title: data.item.name,
                     artist: data.item.artists.map((a) => a.name).join(", "),
+                    artistUrl: data.item.artists[0]?.external_urls?.spotify || "",
                     album: data.item.album.name,
                     images: data.item.album.images || [],
                     progress: data.progress_ms,
                     duration: data.item.duration_ms,
                     uri: data.item.uri,
+                    songUrl: data.item.external_urls?.spotify || "",
                 };
 
                 console.log("Track:", track.title, "by", track.artist);
